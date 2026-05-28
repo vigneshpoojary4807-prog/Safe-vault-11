@@ -1,0 +1,845 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SecureVault</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=JetBrains+Mono:wght@400;500&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#060810;
+  --s1:#0d1117;
+  --s2:#161b27;
+  --s3:#1e2535;
+  --border:rgba(255,255,255,0.07);
+  --border2:rgba(255,255,255,0.13);
+  --accent:#3b82f6;
+  --accent-glow:rgba(59,130,246,0.25);
+  --green:#22c55e;
+  --red:#ef4444;
+  --red-glow:rgba(239,68,68,0.2);
+  --amber:#f59e0b;
+  --text:#e8edf5;
+  --muted:#6b7a99;
+  --mono:'JetBrains Mono',monospace;
+  --display:'Syne',sans-serif;
+  --body:'Inter',sans-serif;
+}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:var(--body);overflow-x:hidden}
+
+/* ── SCANLINE OVERLAY ── */
+body::after{
+  content:'';position:fixed;inset:0;pointer-events:none;z-index:9999;
+  background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,.03) 2px,rgba(0,0,0,.03) 4px);
+}
+
+/* ════════════════════════════════════════
+   LOGIN SCREEN
+════════════════════════════════════════ */
+#login-screen{
+  position:fixed;inset:0;z-index:100;
+  display:flex;align-items:stretch;
+}
+
+/* LEFT — camera panel */
+.cam-panel{
+  flex:1;position:relative;overflow:hidden;
+  background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;
+}
+.cam-panel::after{
+  content:'';position:absolute;inset:0;
+  background:linear-gradient(90deg,transparent 70%,var(--bg) 100%);
+  pointer-events:none;z-index:2;
+}
+#cam-video{
+  width:100%;height:100%;object-fit:cover;opacity:.7;
+  transform:scaleX(-1);/* mirror */
+}
+.cam-overlay{
+  position:absolute;inset:0;z-index:3;
+  display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-end;
+  padding:32px;
+}
+.cam-label{
+  font-family:var(--mono);font-size:11px;color:var(--muted);
+  display:flex;align-items:center;gap:8px;margin-bottom:8px;
+}
+.rec-dot{
+  width:7px;height:7px;border-radius:50%;background:var(--red);
+  animation:blink 1.2s infinite;
+}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.2}}
+.cam-status{
+  font-family:var(--mono);font-size:12px;color:rgba(255,255,255,.6);
+}
+
+/* corner brackets */
+.bracket{position:absolute;z-index:4;width:40px;height:40px;opacity:.5;}
+.bracket-tl{top:20px;left:20px;border-top:2px solid var(--accent);border-left:2px solid var(--accent);}
+.bracket-tr{top:20px;right:20px;border-top:2px solid var(--accent);border-right:2px solid var(--accent);}
+.bracket-bl{bottom:20px;left:20px;border-bottom:2px solid var(--accent);border-left:2px solid var(--accent);}
+.bracket-br{bottom:20px;right:20px;border-bottom:2px solid var(--accent);border-right:2px solid var(--accent);}
+
+/* NO CAMERA fallback */
+.cam-fallback{
+  display:none;flex-direction:column;align-items:center;justify-content:center;
+  gap:12px;text-align:center;padding:24px;
+}
+.cam-fallback .icon{font-size:48px;opacity:.3;}
+.cam-fallback p{font-family:var(--mono);font-size:12px;color:var(--muted);}
+
+/* RIGHT — login form */
+.login-panel{
+  width:480px;flex-shrink:0;
+  background:var(--s1);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:56px 48px;position:relative;
+  border-left:1px solid var(--border2);
+}
+
+/* top accent line */
+.login-panel::before{
+  content:'';position:absolute;top:0;left:0;right:0;height:3px;
+  background:linear-gradient(90deg,transparent,var(--accent),transparent);
+}
+
+.vault-logo{
+  font-family:var(--display);font-size:26px;font-weight:800;
+  letter-spacing:-.5px;margin-bottom:6px;
+  background:linear-gradient(135deg,#fff 30%,var(--accent));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;
+}
+.vault-sub{font-family:var(--mono);font-size:11px;color:var(--muted);letter-spacing:.1em;text-transform:uppercase;margin-bottom:40px;}
+
+/* config notice */
+.config-notice{
+  background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.2);
+  border-radius:8px;padding:10px 14px;width:100%;margin-bottom:20px;
+  font-family:var(--mono);font-size:11px;color:var(--amber);line-height:1.6;
+}
+.config-notice strong{display:block;margin-bottom:4px;}
+
+/* alert bar */
+.alert-bar{
+  width:100%;border-radius:8px;padding:12px 14px;
+  font-family:var(--mono);font-size:12px;margin-bottom:16px;
+  display:none;animation:fadeSlide .3s ease;
+}
+.alert-bar.error{background:var(--red-glow);border:1px solid rgba(239,68,68,.35);color:#fca5a5;}
+.alert-bar.success{background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.3);color:#86efac;}
+.alert-bar.warn{background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.25);color:#fcd34d;}
+@keyframes fadeSlide{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:translateY(0)}}
+
+/* fields */
+.field{width:100%;margin-bottom:18px;}
+.field label{
+  display:block;font-family:var(--mono);font-size:10px;
+  color:var(--muted);letter-spacing:.12em;text-transform:uppercase;margin-bottom:8px;
+}
+.field input{
+  width:100%;background:var(--s2);border:1px solid var(--border2);
+  border-radius:9px;padding:13px 16px;
+  font-size:14px;color:var(--text);font-family:var(--body);
+  outline:none;transition:border-color .2s,box-shadow .2s;
+}
+.field input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-glow);}
+.field input.err{border-color:var(--red);box-shadow:0 0 0 3px var(--red-glow);}
+
+.btn-unlock{
+  width:100%;padding:14px;border:none;border-radius:9px;
+  background:var(--accent);color:#fff;
+  font-family:var(--display);font-size:15px;font-weight:700;
+  cursor:pointer;transition:background .2s,transform .1s,box-shadow .2s;
+  margin-top:4px;letter-spacing:.3px;
+}
+.btn-unlock:hover{background:#2563eb;box-shadow:0 4px 20px rgba(59,130,246,.4);}
+.btn-unlock:active{transform:scale(.98);}
+.btn-unlock:disabled{opacity:.5;cursor:not-allowed;}
+
+.attempts-row{
+  width:100%;display:flex;align-items:center;justify-content:space-between;
+  margin-top:14px;
+}
+.attempt-badge{
+  font-family:var(--mono);font-size:11px;color:var(--red);
+  background:var(--red-glow);border:1px solid rgba(239,68,68,.2);
+  border-radius:6px;padding:4px 10px;display:none;
+}
+.hint{font-family:var(--mono);font-size:11px;color:var(--muted);}
+
+/* capture flash */
+#flash{
+  position:fixed;inset:0;background:#fff;opacity:0;
+  pointer-events:none;z-index:9998;transition:opacity .05s;
+}
+
+/* ════════════════════════════════════════
+   VAULT APP
+════════════════════════════════════════ */
+#vault-app{display:none;min-height:100vh;flex-direction:column;}
+
+.v-header{
+  height:58px;background:var(--s1);border-bottom:1px solid var(--border2);
+  display:flex;align-items:center;justify-content:space-between;
+  padding:0 28px;position:sticky;top:0;z-index:50;
+}
+.v-logo{font-family:var(--display);font-size:18px;font-weight:800;display:flex;align-items:center;gap:10px;}
+.v-logo .lock{font-size:16px;}
+.v-right{display:flex;align-items:center;gap:10px;}
+.user-chip{
+  background:rgba(59,130,246,.12);border:1px solid rgba(59,130,246,.2);
+  border-radius:20px;padding:5px 14px;
+  font-family:var(--mono);font-size:12px;color:var(--accent);
+}
+.btn-lock{
+  background:transparent;border:1px solid var(--border2);border-radius:8px;
+  padding:5px 14px;color:var(--muted);font-size:13px;cursor:pointer;
+  transition:all .2s;font-family:var(--body);
+}
+.btn-lock:hover{border-color:var(--red);color:var(--red);}
+
+/* tabs */
+.v-tabs{
+  display:flex;gap:2px;padding:22px 28px 0;
+  border-bottom:1px solid var(--border);
+  background:var(--bg);
+}
+.v-tab{
+  padding:9px 20px;font-size:13px;font-weight:500;cursor:pointer;
+  border-radius:8px 8px 0 0;color:var(--muted);
+  border:1px solid transparent;border-bottom:none;
+  transition:all .2s;font-family:var(--body);
+}
+.v-tab.on{background:var(--s1);border-color:var(--border2);color:var(--accent);}
+.v-tab:hover:not(.on){color:var(--text);}
+
+/* content */
+.v-body{
+  flex:1;background:var(--s1);
+  margin:0 28px;border:1px solid var(--border2);border-top:none;
+  border-radius:0 0 12px 12px;padding:28px;min-height:420px;
+}
+
+/* panels */
+.panel{display:none;}
+.panel.on{display:block;}
+
+/* ── NOTES ── */
+.notes-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin-bottom:24px;}
+.note-card{
+  background:var(--s2);border:1px solid var(--border);border-radius:10px;
+  padding:16px;position:relative;transition:border-color .2s;
+}
+.note-card:hover{border-color:var(--border2);}
+.note-card h4{font-family:var(--display);font-size:14px;font-weight:600;margin-bottom:8px;}
+.note-card p{font-size:13px;color:var(--muted);line-height:1.6;}
+.note-card .ts{font-family:var(--mono);font-size:10px;color:var(--muted);margin-top:10px;opacity:.6;}
+.del-x{
+  position:absolute;top:8px;right:8px;background:rgba(239,68,68,.12);
+  border:none;border-radius:5px;color:var(--red);font-size:13px;
+  cursor:pointer;padding:2px 6px;display:none;
+}
+.note-card:hover .del-x{display:block;}
+
+.add-block{
+  background:var(--s2);border:1px solid var(--border2);border-radius:10px;padding:20px;
+}
+.add-block h3{font-family:var(--mono);font-size:12px;color:var(--accent);margin-bottom:14px;letter-spacing:.05em;}
+.add-block input,.add-block textarea{
+  width:100%;background:var(--bg);border:1px solid var(--border2);
+  border-radius:8px;padding:10px 14px;color:var(--text);font-size:13px;
+  font-family:var(--body);outline:none;margin-bottom:10px;
+  transition:border-color .2s;
+}
+.add-block input:focus,.add-block textarea:focus{border-color:var(--accent);}
+.add-block textarea{resize:vertical;min-height:80px;}
+.btn-add{
+  background:var(--accent);color:#fff;border:none;border-radius:8px;
+  padding:9px 20px;font-size:13px;font-weight:600;cursor:pointer;
+  transition:background .2s;font-family:var(--body);
+}
+.btn-add:hover{background:#2563eb;}
+
+/* ── FILES / PHOTOS ── */
+.drop-zone{
+  border:2px dashed var(--border2);border-radius:12px;
+  padding:44px 20px;text-align:center;cursor:pointer;
+  transition:all .2s;margin-bottom:22px;
+}
+.drop-zone:hover{border-color:var(--accent);background:rgba(59,130,246,.03);}
+.drop-zone .dz-icon{font-size:38px;margin-bottom:10px;}
+.drop-zone p{font-size:14px;color:var(--muted);}
+.drop-zone span{color:var(--accent);}
+input.fi{display:none;}
+
+.media-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px;}
+.media-card{
+  background:var(--s2);border:1px solid var(--border);border-radius:10px;
+  padding:10px;text-align:center;position:relative;
+}
+.media-card img{width:100%;height:90px;object-fit:cover;border-radius:6px;display:block;margin-bottom:8px;}
+.media-card .ficon{font-size:32px;height:90px;line-height:90px;display:block;}
+.media-card .fname{font-size:11px;color:var(--muted);word-break:break-all;font-family:var(--mono);}
+.media-card:hover .del-x{display:block;}
+
+/* ── INFO ── */
+.info-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
+.info-card{background:var(--s2);border:1px solid var(--border);border-radius:10px;padding:16px;}
+.info-card .lbl{font-family:var(--mono);font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.1em;margin-bottom:5px;}
+.info-card .val{font-size:14px;font-weight:500;word-break:break-all;}
+
+/* ── SECURITY LOG ── */
+.log-title{font-family:var(--mono);font-size:12px;color:var(--accent);margin-bottom:18px;}
+.log-entry{
+  background:var(--s2);border:1px solid var(--border);border-radius:9px;
+  padding:14px 16px;margin-bottom:8px;
+  display:flex;align-items:center;gap:14px;
+}
+.log-entry.fail{border-color:rgba(239,68,68,.2);}
+.log-entry.ok{border-color:rgba(34,197,94,.2);}
+.log-icon{font-size:18px;flex-shrink:0;}
+.log-body{flex:1;min-width:0;}
+.log-body .lmain{font-size:13px;font-weight:500;}
+.log-body .lsub{font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:3px;}
+.log-meta{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex-shrink:0;}
+.log-time{font-family:var(--mono);font-size:11px;color:var(--muted);}
+.cap-thumb{width:72px;height:52px;object-fit:cover;border-radius:5px;border:1px solid var(--border2);}
+
+.empty{text-align:center;padding:60px 20px;color:var(--muted);font-size:14px;}
+
+/* shake */
+@keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-9px)}40%{transform:translateX(9px)}60%{transform:translateX(-6px)}80%{transform:translateX(6px)}}
+.shake{animation:shake .45s ease;}
+
+/* responsive */
+@media(max-width:768px){
+  .cam-panel{display:none;}
+  .login-panel{width:100%;padding:40px 24px;}
+  .info-grid{grid-template-columns:1fr;}
+  .v-tabs{padding:16px 16px 0;overflow-x:auto;}
+  .v-body{margin:0 12px;padding:20px;}
+  .v-header{padding:0 16px;}
+}
+
+/* email setup modal */
+.modal-bg{
+  position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:500;
+  display:none;align-items:center;justify-content:center;
+}
+.modal-bg.open{display:flex;}
+.modal-box{
+  background:var(--s1);border:1px solid var(--border2);border-radius:14px;
+  padding:32px;width:500px;max-width:95vw;position:relative;
+}
+.modal-box h2{font-family:var(--display);font-size:20px;font-weight:700;margin-bottom:8px;}
+.modal-box p{font-size:13px;color:var(--muted);margin-bottom:22px;line-height:1.7;}
+.modal-box .field{margin-bottom:14px;}
+.modal-box .field label{font-family:var(--mono);font-size:10px;color:var(--muted);letter-spacing:.1em;text-transform:uppercase;display:block;margin-bottom:6px;}
+.modal-box .field input{width:100%;background:var(--s2);border:1px solid var(--border2);border-radius:8px;padding:11px 14px;color:var(--text);font-size:13px;font-family:var(--mono);outline:none;}
+.modal-box .field input:focus{border-color:var(--accent);}
+.modal-btns{display:flex;gap:10px;margin-top:20px;}
+.btn-save-cfg{background:var(--accent);color:#fff;border:none;border-radius:8px;padding:10px 22px;font-size:13px;font-weight:600;cursor:pointer;font-family:var(--body);}
+.btn-skip-cfg{background:transparent;border:1px solid var(--border2);border-radius:8px;padding:10px 18px;font-size:13px;color:var(--muted);cursor:pointer;font-family:var(--body);}
+.modal-note{font-family:var(--mono);font-size:11px;color:var(--amber);margin-top:12px;line-height:1.6;}
+</style>
+</head>
+<body>
+
+<!-- flash effect on capture -->
+<div id="flash"></div>
+
+<!-- ══════════════════════ EMAIL SETUP MODAL ══════════════════════ -->
+<div class="modal-bg" id="setup-modal">
+  <div class="modal-box">
+    <h2>⚙️ Email Alert Setup</h2>
+    <p>Configure EmailJS so intrusion alerts (with intruder photo + location) are emailed to you. Get free keys at <a href="https://emailjs.com" style="color:var(--accent)">emailjs.com</a> — takes 3 minutes.</p>
+    <div class="field">
+      <label>EmailJS Public Key</label>
+      <input id="cfg-pubkey" placeholder="e.g. abc123XYZ..." />
+    </div>
+    <div class="field">
+      <label>Service ID</label>
+      <input id="cfg-service" placeholder="e.g. service_xxxxxx" />
+    </div>
+    <div class="field">
+      <label>Template ID</label>
+      <input id="cfg-template" placeholder="e.g. template_xxxxxx" />
+    </div>
+    <div class="field">
+      <label>Alert Recipient Email (your email)</label>
+      <input id="cfg-to" type="email" placeholder="you@gmail.com" />
+    </div>
+    <div class="modal-btns">
+      <button class="btn-save-cfg" onclick="saveConfig()">Save & Enable Alerts</button>
+      <button class="btn-skip-cfg" onclick="skipConfig()">Skip for now</button>
+    </div>
+    <p class="modal-note">
+      📌 EmailJS Template variables needed: <strong>{{to_email}}, {{attempt_no}}, {{username}}, {{location}}, {{time}}, {{image_data}}</strong>
+    </p>
+  </div>
+</div>
+
+<!-- ══════════════════════ LOGIN SCREEN ══════════════════════ -->
+<div id="login-screen">
+
+  <!-- LEFT: live camera panel -->
+  <div class="cam-panel" id="cam-panel">
+    <video id="cam-video" autoplay muted playsinline></video>
+    <div class="bracket bracket-tl"></div>
+    <div class="bracket bracket-tr"></div>
+    <div class="bracket bracket-bl"></div>
+    <div class="bracket bracket-br"></div>
+    <div class="cam-overlay">
+      <div class="cam-label"><div class="rec-dot"></div> LIVE SURVEILLANCE</div>
+      <div class="cam-status" id="cam-status">Initialising camera...</div>
+    </div>
+    <div class="cam-fallback" id="cam-fallback">
+      <div class="icon">📷</div>
+      <p>Camera access denied<br>or unavailable</p>
+    </div>
+  </div>
+
+  <!-- RIGHT: login form -->
+  <div class="login-panel">
+    <div class="vault-logo">🔐 SecureVault</div>
+    <div class="vault-sub">Authorised access only</div>
+
+    <div class="config-notice" id="cfg-notice">
+      <strong>⚠ Email alerts not configured</strong>
+      Intrusion photos will be saved locally only.
+      <a href="#" onclick="openSetup()" style="color:var(--amber);text-decoration:underline;">Configure now →</a>
+    </div>
+
+    <div class="alert-bar" id="alert-bar"></div>
+
+    <div class="field" style="width:100%">
+      <label>Username</label>
+      <input type="text" id="inp-user" placeholder="Enter username" autocomplete="off" onkeydown="if(event.key==='Enter')doLogin()">
+    </div>
+    <div class="field" style="width:100%">
+      <label>Password</label>
+      <input type="password" id="inp-pass" placeholder="Enter password" onkeydown="if(event.key==='Enter')doLogin()">
+    </div>
+
+    <button class="btn-unlock" id="btn-unlock" onclick="doLogin()">UNLOCK VAULT</button>
+
+    <div class="attempts-row">
+      <div class="attempt-badge" id="attempt-badge"></div>
+      <div class="hint">admin / vault2024</div>
+    </div>
+  </div>
+</div>
+
+<!-- hidden canvas for capture -->
+<canvas id="snap-canvas" style="display:none"></canvas>
+
+<!-- ══════════════════════ VAULT APP ══════════════════════ -->
+<div id="vault-app">
+  <header class="v-header">
+    <div class="v-logo"><span class="lock">🔒</span> SecureVault</div>
+    <div class="v-right">
+      <div class="user-chip" id="chip-user"></div>
+      <button class="btn-lock" onclick="lockVault()">Lock Vault</button>
+    </div>
+  </header>
+
+  <div class="v-tabs">
+    <div class="v-tab on" onclick="setTab('notes',this)">📝 Notes</div>
+    <div class="v-tab" onclick="setTab('files',this)">📁 Files</div>
+    <div class="v-tab" onclick="setTab('photos',this)">🖼 Photos</div>
+    <div class="v-tab" onclick="setTab('info',this)">ℹ Info</div>
+    <div class="v-tab" onclick="setTab('log',this)">🛡 Security Log</div>
+  </div>
+
+  <div class="v-body">
+
+    <!-- NOTES -->
+    <div class="panel on" id="panel-notes">
+      <div class="notes-grid" id="notes-grid"></div>
+      <div class="add-block">
+        <h3>// NEW NOTE</h3>
+        <input type="text" id="n-title" placeholder="Title">
+        <textarea id="n-body" placeholder="Write your note here..."></textarea>
+        <button class="btn-add" onclick="addNote()">+ Add Note</button>
+      </div>
+    </div>
+
+    <!-- FILES -->
+    <div class="panel" id="panel-files">
+      <div class="drop-zone" onclick="document.getElementById('fi-files').click()">
+        <div class="dz-icon">📁</div>
+        <p>Click to upload files &nbsp;<span>Browse</span></p>
+        <p style="font-size:12px;margin-top:4px">All file types supported</p>
+      </div>
+      <input class="fi" type="file" id="fi-files" multiple onchange="handleUpload(this,'files')">
+      <div class="media-grid" id="grid-files"></div>
+    </div>
+
+    <!-- PHOTOS -->
+    <div class="panel" id="panel-photos">
+      <div class="drop-zone" onclick="document.getElementById('fi-photos').click()">
+        <div class="dz-icon">🖼</div>
+        <p>Click to upload photos &nbsp;<span>Browse</span></p>
+        <p style="font-size:12px;margin-top:4px">JPG · PNG · GIF · WEBP</p>
+      </div>
+      <input class="fi" type="file" id="fi-photos" accept="image/*" multiple onchange="handleUpload(this,'photos')">
+      <div class="media-grid" id="grid-photos"></div>
+    </div>
+
+    <!-- INFO -->
+    <div class="panel" id="panel-info">
+      <div class="info-grid">
+        <div class="info-card"><div class="lbl">Vault Owner</div><div class="val" id="i-owner">—</div></div>
+        <div class="info-card"><div class="lbl">Login Time</div><div class="val" id="i-time">—</div></div>
+        <div class="info-card"><div class="lbl">IP Address</div><div class="val" id="i-ip">—</div></div>
+        <div class="info-card"><div class="lbl">Your Location</div><div class="val" id="i-loc">—</div></div>
+        <div class="info-card"><div class="lbl">Browser</div><div class="val" id="i-browser">—</div></div>
+        <div class="info-card"><div class="lbl">Screen</div><div class="val" id="i-screen">—</div></div>
+        <div class="info-card"><div class="lbl">Notes</div><div class="val" id="i-notes">0</div></div>
+        <div class="info-card"><div class="lbl">Files + Photos</div><div class="val" id="i-files">0</div></div>
+      </div>
+    </div>
+
+    <!-- SECURITY LOG -->
+    <div class="panel" id="panel-log">
+      <div class="log-title">// SECURITY EVENT LOG</div>
+      <div id="log-list"><div class="empty">No events recorded yet.</div></div>
+    </div>
+
+  </div><!-- /v-body -->
+</div><!-- /vault-app -->
+
+<script>
+// ══════════════════════════════════════════
+//  CONFIG
+// ══════════════════════════════════════════
+const USERS = { admin:'vault2024' }; // add more: { admin:'pass', alice:'pass2' }
+
+let ejsCfg = { pubkey:'', service:'', template:'', to:'' };
+let ejsReady = false;
+
+// ══════════════════════════════════════════
+//  STATE
+// ══════════════════════════════════════════
+let camStream = null;
+let failCount = 0;
+let notes = [], files = [], photos = [], secLog = [];
+let currentUser = '';
+
+// ══════════════════════════════════════════
+//  EMAIL JS SETUP
+// ══════════════════════════════════════════
+function openSetup(){ document.getElementById('setup-modal').classList.add('open'); }
+function skipConfig(){ document.getElementById('setup-modal').classList.remove('open'); }
+function saveConfig(){
+  const pk = v('cfg-pubkey').trim();
+  const sv = v('cfg-service').trim();
+  const tm = v('cfg-template').trim();
+  const to = v('cfg-to').trim();
+  if(!pk||!sv||!tm||!to){ alert('Please fill all fields.'); return; }
+  ejsCfg = { pubkey:pk, service:sv, template:tm, to };
+  emailjs.init(pk);
+  ejsReady = true;
+  document.getElementById('cfg-notice').innerHTML = '✅ Email alerts <strong>enabled</strong>. Intrusion photos will be sent to <strong>'+escHtml(to)+'</strong>.';
+  document.getElementById('cfg-notice').style.background='rgba(34,197,94,.08)';
+  document.getElementById('cfg-notice').style.borderColor='rgba(34,197,94,.2)';
+  document.getElementById('cfg-notice').style.color='#86efac';
+  skipConfig();
+}
+
+// ══════════════════════════════════════════
+//  CAMERA — start on page load
+// ══════════════════════════════════════════
+async function startCam(){
+  const vid = document.getElementById('cam-video');
+  const st  = document.getElementById('cam-status');
+  try{
+    camStream = await navigator.mediaDevices.getUserMedia({ video:{ width:1280, height:720 }, audio:false });
+    vid.srcObject = camStream;
+    vid.style.display='block';
+    document.getElementById('cam-fallback').style.display='none';
+    st.textContent = 'Camera active · Monitoring login attempts';
+    return true;
+  }catch(e){
+    vid.style.display='none';
+    document.getElementById('cam-fallback').style.display='flex';
+    st.textContent='Camera unavailable';
+    return false;
+  }
+}
+
+function snapPhoto(){
+  if(!camStream) return null;
+  const vid = document.getElementById('cam-video');
+  const c   = document.getElementById('snap-canvas');
+  c.width  = vid.videoWidth  || 640;
+  c.height = vid.videoHeight || 480;
+  c.getContext('2d').drawImage(vid,0,0);
+  return c.toDataURL('image/jpeg',.75);
+}
+
+function cameraFlash(){
+  const f = document.getElementById('flash');
+  f.style.opacity='.6';
+  setTimeout(()=>f.style.opacity='0',120);
+}
+
+// ══════════════════════════════════════════
+//  GEOLOCATION
+// ══════════════════════════════════════════
+function getLocation(){
+  return new Promise(res=>{
+    if(!navigator.geolocation) return res('Geolocation not supported');
+    navigator.geolocation.getCurrentPosition(
+      p=>res(`${p.coords.latitude.toFixed(5)}, ${p.coords.longitude.toFixed(5)} (±${Math.round(p.coords.accuracy)}m)`),
+      e=>res('Location permission denied'),
+      { timeout:6000, maximumAge:60000 }
+    );
+  });
+}
+
+// ══════════════════════════════════════════
+//  SEND ALERT EMAIL
+// ══════════════════════════════════════════
+async function sendAlertEmail(attempt, username, location, photoData){
+  if(!ejsReady) return;
+  try{
+    await emailjs.send(ejsCfg.service, ejsCfg.template, {
+      to_email:    ejsCfg.to,
+      attempt_no:  attempt,
+      username:    username || '(blank)',
+      location:    location,
+      time:        new Date().toLocaleString(),
+      image_data:  photoData || 'No camera capture available',
+    });
+    console.log('Alert email sent ✓');
+  }catch(e){
+    console.warn('EmailJS error:', e);
+  }
+}
+
+// ══════════════════════════════════════════
+//  LOGIN
+// ══════════════════════════════════════════
+async function doLogin(){
+  const uEl = document.getElementById('inp-user');
+  const pEl = document.getElementById('inp-pass');
+  const user = uEl.value.trim();
+  const pass = pEl.value;
+  const btn  = document.getElementById('btn-unlock');
+
+  btn.disabled = true;
+  btn.textContent = 'Checking...';
+
+  if(USERS[user] && USERS[user]===pass){
+    // ── SUCCESS ──
+    const loc = await getLocation();
+    logEvent('ok', user, 'Successful login', null, loc);
+    openVault(user, loc);
+  } else {
+    // ── FAILURE ──
+    failCount++;
+    uEl.classList.add('err'); pEl.classList.add('err');
+
+    // shake the form
+    const panel = document.querySelector('.login-panel');
+    panel.classList.add('shake');
+    setTimeout(()=>panel.classList.remove('shake'),500);
+
+    // camera flash & capture
+    cameraFlash();
+    const photo = snapPhoto();
+
+    // show alert
+    showAlert('error', `❌ Access denied. Invalid credentials. (Attempt #${failCount})`);
+
+    // update badge
+    const badge = document.getElementById('attempt-badge');
+    badge.style.display='block';
+    badge.textContent = `${failCount} failed attempt${failCount>1?'s':''}`;
+
+    // get location & send email (async, don't block UI)
+    getLocation().then(async loc=>{
+      logEvent('fail', user, `Invalid credentials — attempt #${failCount}`, photo, loc);
+      await sendAlertEmail(failCount, user, loc, photo);
+    });
+
+    pEl.value='';
+    setTimeout(()=>{ uEl.classList.remove('err'); pEl.classList.remove('err'); },1500);
+  }
+
+  btn.disabled = false;
+  btn.textContent = 'UNLOCK VAULT';
+}
+
+// ══════════════════════════════════════════
+//  VAULT
+// ══════════════════════════════════════════
+async function openVault(user, loc){
+  currentUser = user;
+  document.getElementById('login-screen').style.display='none';
+  document.getElementById('vault-app').style.display='flex';
+  document.getElementById('chip-user').textContent = user;
+
+  document.getElementById('i-owner').textContent  = user;
+  document.getElementById('i-time').textContent   = new Date().toLocaleString();
+  document.getElementById('i-loc').textContent    = loc;
+  document.getElementById('i-browser').textContent= navigator.userAgent.match(/chrome|firefox|safari|edge|opera/i)?.[0]||'Unknown';
+  document.getElementById('i-screen').textContent = `${screen.width}×${screen.height}`;
+
+  fetch('https://api.ipify.org?format=json')
+    .then(r=>r.json()).then(d=>document.getElementById('i-ip').textContent=d.ip)
+    .catch(()=>document.getElementById('i-ip').textContent='N/A');
+
+  renderLog();
+}
+
+function lockVault(){
+  document.getElementById('vault-app').style.display='none';
+  document.getElementById('login-screen').style.display='flex';
+  document.getElementById('inp-user').value='';
+  document.getElementById('inp-pass').value='';
+  document.getElementById('alert-bar').style.display='none';
+  currentUser='';
+}
+
+// ══════════════════════════════════════════
+//  TABS
+// ══════════════════════════════════════════
+function setTab(name, el){
+  document.querySelectorAll('.v-tab').forEach(t=>t.classList.remove('on'));
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('on'));
+  el.classList.add('on');
+  document.getElementById('panel-'+name).classList.add('on');
+  if(name==='log') renderLog();
+  if(name==='notes') renderNotes();
+}
+
+// ══════════════════════════════════════════
+//  NOTES
+// ══════════════════════════════════════════
+function addNote(){
+  const t=v('n-title').trim(), b=v('n-body').trim();
+  if(!t&&!b) return;
+  notes.push({ id:uid(), title:t||'Untitled', body:b, ts:new Date().toLocaleString() });
+  document.getElementById('n-title').value='';
+  document.getElementById('n-body').value='';
+  renderNotes();
+}
+function delNote(id){ notes=notes.filter(n=>n.id!==id); renderNotes(); }
+function renderNotes(){
+  const g=document.getElementById('notes-grid');
+  g.innerHTML=notes.map(n=>`
+    <div class="note-card">
+      <button class="del-x" onclick="delNote('${n.id}')">✕</button>
+      <h4>${escHtml(n.title)}</h4>
+      <p>${escHtml(n.body)}</p>
+      <div class="ts">${n.ts}</div>
+    </div>`).join('');
+  document.getElementById('i-notes').textContent=notes.length;
+}
+
+// ══════════════════════════════════════════
+//  FILES & PHOTOS
+// ══════════════════════════════════════════
+function handleUpload(input, type){
+  Array.from(input.files).forEach(file=>{
+    const r=new FileReader();
+    r.onload=e=>{
+      const item={ id:uid(), name:file.name, mime:file.type, data:e.target.result };
+      if(type==='photos') photos.push(item); else files.push(item);
+      renderMedia();
+    };
+    r.readAsDataURL(file);
+  });
+  input.value='';
+}
+function delMedia(id,type){
+  if(type==='photos') photos=photos.filter(f=>f.id!==id);
+  else files=files.filter(f=>f.id!==id);
+  renderMedia();
+}
+function renderMedia(){
+  document.getElementById('grid-photos').innerHTML=photos.map(p=>`
+    <div class="media-card">
+      <button class="del-x" onclick="delMedia('${p.id}','photos')">✕</button>
+      <img src="${p.data}" alt="${escHtml(p.name)}">
+      <div class="fname">${escHtml(p.name)}</div>
+    </div>`).join('');
+
+  document.getElementById('grid-files').innerHTML=files.map(f=>`
+    <div class="media-card">
+      <button class="del-x" onclick="delMedia('${f.id}','files')">✕</button>
+      <span class="ficon">${fIcon(f.mime)}</span>
+      <div class="fname">${escHtml(f.name)}</div>
+    </div>`).join('');
+
+  document.getElementById('i-files').textContent=photos.length+files.length;
+}
+function fIcon(t){
+  if(!t) return '📁';
+  if(t.includes('pdf')) return '📄';
+  if(t.includes('word')||t.includes('doc')) return '📝';
+  if(t.includes('sheet')||t.includes('excel')) return '📊';
+  if(t.includes('zip')||t.includes('rar')||t.includes('7z')) return '🗜';
+  if(t.includes('audio')) return '🎵';
+  if(t.includes('video')) return '🎬';
+  if(t.includes('text')) return '📃';
+  return '📁';
+}
+
+// ══════════════════════════════════════════
+//  SECURITY LOG
+// ══════════════════════════════════════════
+function logEvent(type, user, msg, photo, loc){
+  secLog.unshift({ type, user, msg, photo, loc, time:new Date().toLocaleTimeString(), date:new Date().toLocaleDateString() });
+}
+function renderLog(){
+  const el=document.getElementById('log-list');
+  if(!secLog.length){ el.innerHTML='<div class="empty">No security events yet.</div>'; return; }
+  el.innerHTML=secLog.map(e=>`
+    <div class="log-entry ${e.type}">
+      <div class="log-icon">${e.type==='ok'?'✅':'🚨'}</div>
+      <div class="log-body">
+        <div class="lmain">${escHtml(e.user||'unknown')} — ${escHtml(e.msg)}</div>
+        <div class="lsub">📍 ${escHtml(e.loc||'Location unavailable')}</div>
+      </div>
+      <div class="log-meta">
+        <span class="log-time">${e.date} ${e.time}</span>
+        ${e.photo?`<img class="cap-thumb" src="${e.photo}" alt="Captured intruder" title="Intruder capture">`:
+          e.type==='fail'?`<span style="font-family:var(--mono);font-size:10px;color:var(--muted)">No cam</span>`:''}
+      </div>
+    </div>`).join('');
+}
+
+// ══════════════════════════════════════════
+//  HELPERS
+// ══════════════════════════════════════════
+function showAlert(type, msg){
+  const el=document.getElementById('alert-bar');
+  el.className='alert-bar '+type;
+  el.textContent=msg;
+  el.style.display='block';
+  clearTimeout(el._t);
+  el._t=setTimeout(()=>el.style.display='none',6000);
+}
+function v(id){ return document.getElementById(id).value; }
+function uid(){ return Math.random().toString(36).slice(2)+Date.now(); }
+function escHtml(s){
+  if(!s) return '';
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ══════════════════════════════════════════
+//  INIT
+// ══════════════════════════════════════════
+window.addEventListener('DOMContentLoaded',()=>{
+  startCam();
+  // open setup modal after short delay so user sees the page first
+  setTimeout(()=> openSetup(), 800);
+});
+</script>
+</body>
+</html>
